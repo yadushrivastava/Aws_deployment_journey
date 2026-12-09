@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AWS Deployment Journey</title>
+<meta name="claude:search" content="A personal learning journal of deploying a web app to AWS, with a server, a managed PostgreSQL database, file storage and free HTTPS. Readers browse 28 chapters with diagrams, commands, errors, security and cost reviews, a runbook and a troubleshooting guide, and can take a one-question-at-a-time interview quiz. Styled like an engineering datasheet with a cobalt title strip and a sidebar of contents. Also a deployment runbook, DevOps notebook or study guide.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical reference to read and study from, calm and exact
+   IDEA an engineering datasheet: cobalt title strip, a system drawing, numbered chapters in a binder
+   PICTURE the deployment drawn as a system: browser, nginx and the API on one EC2 server, then RDS, S3, SSM, Office 365
+   COLOUR white ground, ink black, cobalt #1240e0 strip and request path, pale #eef2ff zones, carmine for warnings; night #0a0d18
+   TYPE Space Grotesk 600 display + Inter text
+   LAYOUT strip with finding and figures, full-width drawing, then contents sidebar beside the chapter; phone: stacked, contents folded */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0b10,#e6e9f4);--muted:light-dark(#4b5168,#9ea7c2);--zone:light-dark(#eef2ff,#121933);--rule:light-dark(#d6ddf2,#263052);--cobalt:light-dark(#1240e0,#6f8fff);--strip:light-dark(#1240e0,#0f2a9c);--code:light-dark(#f4f6fd,#0f1529);--warn:light-dark(#b8003f,#ff6b98)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+a{color:var(--cobalt)}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--cobalt);outline-offset:2px}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.strip{background:var(--strip);color:#fff}
+.strip a{color:#fff}
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;max-width:1240px;margin:0 auto}
+.brand{font:600 20px/1.2 "Space Grotesk",Inter,sans-serif;text-decoration:none;letter-spacing:-.01em}
+.brand small{display:block;font:400 13px/1.4 Inter,sans-serif;opacity:.85}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tabs a{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:1.5px solid rgba(255,255,255,.7);border-radius:999px;text-decoration:none;font-weight:500}
+.tabs a[aria-current=page]{background:#fff;color:#1240e0;border-color:#fff}
+.hero{max-width:1240px;margin:0 auto;padding-top:clamp(18px,3vw,36px)}
+.hero h1{font:600 clamp(30px,4.4vw,50px)/1.05 "Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;margin:0 0 14px;max-width:22ch;text-wrap:balance}
+.hero p{font-size:17px;max-width:68ch;margin:0;opacity:.92}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:1px;margin-top:26px;background:rgba(255,255,255,.28);border:1px solid rgba(255,255,255,.28)}
+.figs div{background:var(--strip);padding:12px 14px}
+.figs b{display:block;font:600 clamp(24px,2.6vw,32px)/1.1 "Space Grotesk",Inter,sans-serif;white-space:nowrap}
+.figs span{font-size:13px;opacity:.88}
+.pic{background:var(--zone);border-bottom:1px solid var(--rule)}
+.pic figure{max-width:1240px;margin:0 auto}
+.pic svg{display:block;width:100%;height:auto;color:var(--ink)}
+.pic figcaption{font-size:14px;color:var(--muted);margin-top:10px;max-width:80ch}
+.flow{display:none;list-style:none;margin:0;padding:0}
+.flow li{border:1.2px solid var(--ink);border-radius:8px;padding:10px 12px;background:var(--bg)}
+.flow li b{display:block;font:600 16px/1.3 "Space Grotesk",Inter,sans-serif}
+.flow li span{font-size:13px;color:var(--muted)}
+.flow li.hot{border-color:var(--cobalt);border-width:2px}
+.flow li.hop{border:0;background:none;padding:4px 0 4px 22px;font-size:13px;color:var(--cobalt);position:relative}
+.flow li.hop::before{content:"";position:absolute;left:10px;top:0;bottom:0;border-left:2px solid var(--cobalt)}
+.flow .svc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;border:0;padding:0;background:none}
+.flow .svc div{border:1.2px solid var(--ink);border-radius:8px;padding:8px 10px;background:var(--bg)}
+@media(max-width:700px){.pic svg{display:none}.flow{display:block}}
+body:not(.home) .hero,body:not(.home) .pic{display:none}
+.wrap{display:grid;grid-template-columns:270px minmax(0,1fr);gap:clamp(20px,3vw,48px);max-width:1240px;margin:0 auto;align-items:start}
+#side{position:sticky;top:0;max-height:100vh;overflow:auto;padding-block:24px;font-size:14.5px}
+#side summary{display:none}
+.search{width:100%;font:16px Inter,sans-serif;padding:10px 12px;border:1.5px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink)}
+.search:focus{border-color:var(--cobalt);outline:none}
+#hits{margin:8px 0 0;padding:0;list-style:none}
+#hits li a{display:block;padding:8px 10px;border-radius:6px;text-decoration:none;color:var(--ink)}
+#hits li a:hover{background:var(--zone)}
+#hits small{display:block;color:var(--muted);font-size:13px;line-height:1.4}
+#hits .none{color:var(--muted);padding:8px 2px;font-size:14px}
+.grp{margin-top:18px}
+.grp h2{font:600 13px/1.3 Inter,sans-serif;color:var(--muted);margin:0 0 4px}
+.grp a{display:block;padding:5px 10px;border-left:2px solid var(--rule);text-decoration:none;color:var(--ink);line-height:1.35}
+.grp a:hover{border-left-color:var(--cobalt)}
+.grp a[aria-current=page]{border-left:3px solid var(--cobalt);color:var(--cobalt);font-weight:600;background:var(--zone)}
+#main{padding-block:28px 64px;max-width:860px}
+.doc h1{font:600 clamp(28px,3.4vw,40px)/1.08 "Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;margin:0 0 18px;text-wrap:balance}
+.doc h2{font:600 24px/1.2 "Space Grotesk",Inter,sans-serif;margin:40px 0 12px;padding-top:14px;border-top:1px solid var(--rule)}
+.doc h3{font:600 19px/1.3 "Space Grotesk",Inter,sans-serif;margin:28px 0 8px}
+.doc h4{font-size:16px;margin:22px 0 6px}
+.doc p,.doc li{max-width:72ch}
+.doc ul,.doc ol{padding-left:1.4em}
+.doc li{margin:3px 0}
+.doc li.task{list-style:none;margin-left:-1.4em}
+.doc li.task input{width:18px;height:18px;margin:0 8px 0 0;vertical-align:-3px;accent-color:#1240e0;cursor:pointer}
+.doc blockquote{margin:16px 0;padding:10px 16px;border-left:3px solid var(--cobalt);background:var(--zone);border-radius:0 8px 8px 0}
+.doc blockquote p{margin:6px 0}
+.doc code{font:14px/1.5 ui-monospace,"Cascadia Code",Consolas,monospace;background:var(--code);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.doc pre{background:var(--code);border:1px solid var(--rule);border-radius:0 0 8px 8px;padding:14px 16px;margin:0;overflow-x:auto}
+.doc pre code{background:none;padding:0;overflow-wrap:normal;white-space:pre;font-size:13.5px}
+.code{margin:16px 0}
+.code .bar{display:flex;justify-content:flex-end;background:var(--zone);border:1px solid var(--rule);border-bottom:0;border-radius:8px 8px 0 0}
+.code button{min-height:36px;padding:0 14px;border:0;background:none;color:var(--cobalt);font-size:13px;font-weight:600}
+.scroll{overflow-x:auto;margin:16px 0}
+.doc table{border-collapse:collapse;width:100%;font-size:14.5px}
+.doc th,.doc td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--rule)}
+.doc th{border-bottom:2px solid var(--ink);font-weight:600;white-space:nowrap}
+.doc tbody tr:hover{background:var(--zone)}
+.doc details{border:1px solid var(--rule);border-radius:8px;margin:10px 0;padding:0 14px}
+.doc details[open]{background:var(--zone)}
+.doc summary{cursor:pointer;padding:12px 0;font-weight:600;min-height:44px}
+.doc hr{border:0;border-top:1px solid var(--rule);margin:32px 0}
+.mer{margin:18px 0;padding:14px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);overflow-x:auto;text-align:center}
+.mer .wait{color:var(--muted);font-size:14px}
+.pn{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-top:48px}
+.pn a{display:block;padding:14px 16px;border:1.5px solid var(--rule);border-radius:8px;text-decoration:none;color:var(--ink)}
+.pn a:hover{border-color:var(--cobalt)}
+.pn small{display:block;color:var(--muted);font-size:13px}
+.pn .nx{text-align:right;grid-column:2}
+.loading{color:var(--muted)}
+.quiz h1{font:600 clamp(28px,3.4vw,40px)/1.08 "Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;margin:0 0 8px}
+.quiz>p{color:var(--muted);margin:0 0 18px}
+.dots{display:grid;grid-template-columns:repeat(22,minmax(0,1fr));gap:3px;margin-bottom:8px}
+.dots button{height:12px;padding:0;border:0;border-radius:3px;background:var(--rule)}
+.dots button.got{background:#00a862}
+.dots button.rev{background:var(--warn)}
+.dots button.on{outline:2px solid var(--ink);outline-offset:1px}
+.tally{font-size:14px;color:var(--muted);margin-bottom:16px}
+.qcard{border:2px solid var(--cobalt);border-radius:12px;padding:clamp(18px,3vw,32px);background:var(--bg)}
+.lvl{display:inline-block;font-size:13px;font-weight:600;color:var(--cobalt);background:var(--zone);padding:4px 10px;border-radius:999px}
+.qcard h2{font:600 clamp(21px,2.4vw,27px)/1.25 "Space Grotesk",Inter,sans-serif;margin:12px 0 18px;text-wrap:balance}
+.qcard label{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
+.qcard textarea{width:100%;min-height:110px;font:16px/1.5 Inter,sans-serif;padding:10px 12px;border:1.5px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);resize:vertical}
+.qcard textarea:focus{border-color:var(--cobalt);outline:none}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;align-items:center}
+.btn{min-height:44px;padding:0 18px;border-radius:8px;border:1.5px solid var(--cobalt);background:var(--bg);color:var(--cobalt);font-weight:600}
+.btn.pri{background:#1240e0;border-color:#1240e0;color:#fff}
+.btn.got{border-color:#00a862;color:light-dark(#00794a,#3fd69a)}
+.btn.rev{border-color:var(--warn);color:var(--warn)}
+.btn[aria-pressed=true].got{background:#00a862;color:#fff}
+.btn[aria-pressed=true].rev{background:var(--warn);color:#fff}
+.ans{margin-top:20px;padding-top:16px;border-top:1px solid var(--rule)}
+.qnav{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:16px}
+.qnav .chk{display:flex;align-items:center;gap:8px;font-size:14px;min-height:44px}
+.qnav .chk input{width:18px;height:18px;accent-color:#1240e0}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr);gap:0}#side{position:static;max-height:none;padding-block:16px 0;border-bottom:1px solid var(--rule)}#side summary{display:flex;align-items:center;min-height:44px;font-weight:600;cursor:pointer;margin-top:10px}#main{padding-top:20px}}
+@media(max-width:600px){.doc table{font-size:13px}.doc th,.doc td{padding:6px 5px}.doc th{white-space:normal}.dots{gap:2px}}
+@media(prefers-reduced-motion:no-preference){.qcard{animation:rise .25s ease-out}@keyframes rise{from{opacity:0;transform:translateY(6px)}}}
+</style>
+</head>
+<body class="home">
+<header class="strip band">
+  <div class="top">
+    <a class="brand" href="#home">AWS Deployment Journey<small>Mutual OK (Easy-Form-Builder) · my learning journal</small></a>
+    <nav class="tabs" aria-label="Views"><a href="#home" id="t-journal">Journal</a><a href="#quiz" id="t-quiz">Quiz me</a></nav>
+  </div>
+  <div class="hero">
+    <h1>Mutual OK runs on AWS Sydney, built and verified on 9 December 2026</h1>
+    <p>A record of every step, command, error and decision of my first AWS deployment. It is a test system for made-up data: London, a real domain and the project's production gate come before real patients.</p>
+    <div class="figs">
+      <div><b>65</b><span>tables moved from Neon</span></div>
+      <div><b>26,044</b><span>rows, all counted after restore</span></div>
+      <div><b>41</b><span>tables under row-level security</span></div>
+      <div><b>55</b><span>files in S3, KMS-encrypted</span></div>
+      <div><b>≈ $47</b><span>a month, estimated</span></div>
+      <div><b>Mar 2027</b><span>about when $140 credits run out</span></div>
+    </div>
+  </div>
+</header>
+<section class="pic band" aria-label="Architecture">
+  <figure>
+    <svg viewBox="0 0 1000 380" role="img" aria-label="Requests go from the browser over HTTPS to nginx on one EC2 server, which proxies API calls to the Fastify API on the same machine; the API uses RDS PostgreSQL, S3, Parameter Store and Office 365 SMTP.">
+      <defs>
+        <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+        <marker id="ahc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--cobalt)"/></marker>
+      </defs>
+      <g font-family="Inter, sans-serif" font-size="12" fill="currentColor">
+        <rect x="200" y="16" width="780" height="278" rx="14" fill="var(--bg)" stroke="var(--rule)" stroke-width="1.5"/>
+        <text x="216" y="40" font-weight="600" font-size="13">AWS Sydney (ap-southeast-2)</text>
+        <rect x="230" y="58" width="330" height="220" rx="12" fill="var(--zone)" stroke="var(--cobalt)" stroke-width="1.5"/>
+        <text x="246" y="80" font-weight="600">EC2 t3.small · Elastic IP 16.178.129.205</text>
+        <rect x="255" y="94" width="280" height="54" rx="8" fill="var(--bg)" stroke="currentColor" stroke-width="1.2"/>
+        <text x="270" y="116" font-size="15" font-weight="600">nginx</text>
+        <text x="270" y="136" fill="var(--muted)">HTTPS :443 · serves the three web apps</text>
+        <rect x="255" y="202" width="280" height="54" rx="8" fill="var(--bg)" stroke="currentColor" stroke-width="1.2"/>
+        <text x="270" y="224" font-size="15" font-weight="600">Fastify API</text>
+        <text x="270" y="244" fill="var(--muted)">127.0.0.1:4000 · systemd, user mutualok</text>
+        <line x1="395" y1="148" x2="395" y2="199" stroke="var(--cobalt)" stroke-width="2.5" marker-end="url(#ahc)"/>
+        <text x="405" y="179" fill="var(--cobalt)" font-weight="600">/api and /v1 proxy</text>
+        <rect x="20" y="40" width="140" height="40" rx="20" fill="var(--bg)" stroke="currentColor"/>
+        <text x="90" y="65" text-anchor="middle">sslip.io DNS</text>
+        <line x1="90" y1="80" x2="90" y2="145" stroke="currentColor" marker-end="url(#ah)"/>
+        <text x="98" y="118">name → IP</text>
+        <rect x="20" y="148" width="140" height="60" rx="8" fill="var(--bg)" stroke="currentColor" stroke-width="1.2"/>
+        <text x="90" y="172" text-anchor="middle" font-size="15" font-weight="600">Browser</text>
+        <text x="90" y="192" text-anchor="middle" font-size="11" fill="var(--muted)">app. / admin. sslip.io</text>
+        <line x1="160" y1="170" x2="252" y2="122" stroke="var(--cobalt)" stroke-width="2.5" marker-end="url(#ahc)"/>
+        <text x="170" y="192" fill="var(--cobalt)" font-weight="600">HTTPS 443</text>
+        <rect x="20" y="300" width="140" height="40" rx="20" fill="var(--bg)" stroke="currentColor"/>
+        <text x="90" y="325" text-anchor="middle">Let's Encrypt</text>
+        <line x1="160" y1="318" x2="252" y2="142" stroke="currentColor" stroke-dasharray="4 4" marker-end="url(#ah)"/>
+        <text x="22" y="290" fill="var(--muted)">HTTP-01 check, port 80</text>
+        <path d="M535 229H600V77H717" fill="none" stroke="var(--cobalt)" stroke-width="2.5" marker-end="url(#ahc)"/>
+        <path d="M600 149H717M600 221H717" fill="none" stroke="currentColor" marker-end="url(#ah)"/>
+        <path d="M600 229V339H717" fill="none" stroke="currentColor" marker-end="url(#ah)"/>
+        <text x="608" y="70" fill="var(--cobalt)" font-weight="600">SQL, verify-full</text>
+        <text x="608" y="142">files, IAM role</text>
+        <text x="608" y="214">secrets at boot</text>
+        <text x="608" y="332">email</text>
+        <g stroke="currentColor" stroke-width="1.2" fill="var(--bg)">
+          <rect x="720" y="50" width="250" height="54" rx="8" stroke="var(--cobalt)" stroke-width="2"/>
+          <rect x="720" y="122" width="250" height="54" rx="8"/>
+          <rect x="720" y="194" width="250" height="54" rx="8"/>
+          <rect x="720" y="312" width="250" height="54" rx="8"/>
+        </g>
+        <text x="735" y="72" font-size="15" font-weight="600">RDS PostgreSQL 18.7</text>
+        <text x="735" y="92" fill="var(--muted)">private · login efb_app, RLS on</text>
+        <text x="735" y="144" font-size="15" font-weight="600">S3 flow-builder-one</text>
+        <text x="735" y="164" fill="var(--muted)">uploads · SSE-KMS</text>
+        <text x="735" y="216" font-size="15" font-weight="600">SSM Parameter Store</text>
+        <text x="735" y="236" fill="var(--muted)">SecureString /mutualok/*</text>
+        <text x="735" y="334" font-size="15" font-weight="600">Office 365 SMTP</text>
+        <text x="735" y="354" fill="var(--muted)">outside AWS · port 587</text>
+      </g>
+    </svg>
+    <ol class="flow" aria-label="Architecture, top to bottom">
+      <li><b>Browser</b><span>app. / admin. sslip.io, resolved by sslip.io DNS</span></li>
+      <li class="hop">HTTPS 443</li>
+      <li class="hot"><b>nginx on EC2 t3.small</b><span>TLS from Let's Encrypt · serves the three web apps</span></li>
+      <li class="hop">/api and /v1 proxy, same machine</li>
+      <li class="hot"><b>Fastify API</b><span>127.0.0.1:4000 · systemd, user mutualok</span></li>
+      <li class="hop">uses</li>
+      <li class="svc"><div><b>RDS PostgreSQL 18.7</b><span>SQL, verify-full</span></div><div><b>S3</b><span>files, IAM role, KMS</span></div><div><b>Parameter Store</b><span>secrets at boot</span></div><div><b>Office 365</b><span>email, port 587</span></div></li>
+    </ol>
+    <figcaption>One server does everything: nginx terminates HTTPS and forwards API calls over loopback, and the database accepts only that server. The cobalt line is a request's path. CloudFront was planned but blocked by account verification.</figcaption>
+  </figure>
+</section>
+<div class="wrap band" style="padding-block:0">
+  <aside id="side">
+    <label for="q" style="position:absolute;left:-9999px">Search the journal</label>
+    <input id="q" class="search" type="search" placeholder="Search all 28 pages" autocomplete="off">
+    <ul id="hits"></ul>
+    <details id="toc" open><summary>Contents</summary><nav id="nav" aria-label="Contents"></nav></details>
+  </aside>
+  <main id="main"><p class="loading" id="load">Loading the journal…</p></main>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const main = $('#main'), nav = $('#nav'), hits = $('#hits'), q = $('#q');
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('awsj:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('awsj:' + k, JSON.stringify(v)); } catch (e) {} }
+};
+let pages = [], byId = {}, byPath = {}, quiz = [], current = null, pendingAnchor = null;
+
+const idFor = p => p === 'README.md' ? 'home' : p.replace(/\.md$/, '').replace(/\/README$/, '').split('/').map(x => x.replace(/^\d+-/, '')).join('-').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const slug = t => t.toLowerCase().trim().replace(/[^\p{L}\p{N}\s-]/gu, '').replace(/\s/g, '-');
+const folderName = p => p.includes('/') ? p.split('/')[0].replace(/^\d+-/, '').replace(/-/g, ' ') : 'Start here';
+const isDark = () => { const t = document.documentElement.dataset.theme; return t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; };
+
+function resolve(from, href) {
+  const [file, anchor] = href.split('#');
+  if (!file) return { page: byPath[from], anchor };
+  const parts = from.split('/'); parts.pop();
+  for (const s of file.split('/')) { if (s === '..') parts.pop(); else if (s && s !== '.') parts.push(s); }
+  let p = parts.join('/');
+  if (!p.endsWith('.md')) p = (p ? p + '/' : '') + 'README.md';
+  return byPath[p] ? { page: byPath[p], anchor } : null;
+}
+
+function buildNav() {
+  let html = '', last = null;
+  for (const p of pages) {
+    const g = folderName(p.path);
+    if (g !== last) { if (last !== null) html += '</div>'; html += '<div class="grp"><h2>' + esc(g.charAt(0).toUpperCase() + g.slice(1)) + '</h2>'; last = g; }
+    html += '<a href="#' + p.id + '" data-id="' + p.id + '">' + esc(p.short) + '</a>';
+  }
+  nav.innerHTML = html + '</div>';
+}
+
+let mm = null;
+function loadMermaid() {
+  if (!mm) mm = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js'; s.onload = () => res(window.mermaid); s.onerror = rej; document.head.appendChild(s); });
+  return mm;
+}
+async function drawMermaid(figs) {
+  if (!figs.length) return;
+  try {
+    const m = await loadMermaid();
+    m.initialize({ startOnLoad: false, securityLevel: 'strict', theme: isDark() ? 'dark' : 'neutral', fontFamily: 'Inter, sans-serif' });
+    for (const f of figs) {
+      const d = document.createElement('div'); d.className = 'mermaid'; d.textContent = f.dataset.src;
+      f.replaceChildren(d);
+    }
+    await m.run({ nodes: figs.map(f => f.firstChild) });
+  } catch (e) {
+    for (const f of figs) { const pre = document.createElement('pre'); pre.textContent = f.dataset.src; f.replaceChildren(pre); }
+  }
+}
+
+function enhance(page, root) {
+  root.querySelectorAll('h1,h2,h3,h4').forEach(h => { h.dataset.slug = slug(h.textContent); });
+  root.querySelectorAll('a[href]').forEach(a => {
+    const href = a.getAttribute('href');
+    if (/^https?:/i.test(href)) { a.target = '_blank'; a.rel = 'noopener'; return; }
+    const r = resolve(page.path, href);
+    if (!r) { const s = document.createElement('span'); s.textContent = a.textContent; a.replaceWith(s); return; }
+    a.setAttribute('href', '#' + r.page.id);
+    if (r.anchor) a.dataset.anchor = r.anchor;
+  });
+  root.querySelectorAll('table').forEach(t => { const w = document.createElement('div'); w.className = 'scroll'; t.before(w); w.append(t); });
+  const figs = [];
+  root.querySelectorAll('pre > code').forEach(c => {
+    const pre = c.parentElement;
+    if (c.classList.contains('language-mermaid')) {
+      const f = document.createElement('div'); f.className = 'mer'; f.dataset.src = c.textContent;
+      f.innerHTML = '<p class="wait">Drawing the diagram…</p>'; pre.replaceWith(f); figs.push(f); return;
+    }
+    const w = document.createElement('div'); w.className = 'code';
+    w.innerHTML = '<div class="bar"><button type="button">Copy</button></div>';
+    pre.before(w); w.append(pre);
+  });
+  root.querySelectorAll('li > input[type=checkbox]').forEach((box, i) => {
+    const key = 'chk:' + page.id + ':' + i;
+    box.disabled = false; box.checked = store.get(key, box.checked); box.closest('li').classList.add('task');
+    box.setAttribute('aria-label', 'Done: ' + box.parentElement.textContent.trim().slice(0, 60));
+    box.addEventListener('change', () => store.set(key, box.checked));
+  });
+  drawMermaid(figs);
+}
+
+function scrollToAnchor(a) {
+  const h = [...main.querySelectorAll('[data-slug]')].find(x => x.dataset.slug === a);
+  if (h) h.scrollIntoView({ block: 'start' });
+}
+
+function setCurrent(id, view) {
+  document.body.classList.toggle('home', id === 'home');
+  nav.querySelectorAll('a').forEach(a => { if (a.dataset.id === id) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  $('#t-journal').toggleAttribute('aria-current', false); $('#t-quiz').toggleAttribute('aria-current', false);
+  (view === 'quiz' ? $('#t-quiz') : $('#t-journal')).setAttribute('aria-current', 'page');
+  if (matchMedia('(max-width: 900px)').matches) $('#toc').open = false;
+}
+
+function showPage(p) {
+  current = p;
+  setCurrent(p.id, 'journal');
+  const i = pages.indexOf(p), prev = pages[i - 1], next = pages[i + 1];
+  main.innerHTML = '<article class="doc">' + marked.parse(p.md) + '</article><nav class="pn" aria-label="Previous and next">' +
+    (prev ? '<a href="#' + prev.id + '"><small>Previous</small>' + esc(prev.title) + '</a>' : '') +
+    (next ? '<a class="nx" href="#' + next.id + '"><small>Next</small>' + esc(next.title) + '</a>' : '') + '</nav>';
+  enhance(p, main);
+  document.title = (p.id === 'home' ? '' : p.short + ' · ') + 'AWS Deployment Journey';
+  if (pendingAnchor) { scrollToAnchor(pendingAnchor); pendingAnchor = null; }
+  else if (p.id !== 'home') document.querySelector('.wrap').scrollIntoView({ block: 'start' });
+  else window.scrollTo(0, 0);
+}
+
+function parseQuiz(md) {
+  const out = []; let level = 'Beginner', m;
+  const re = /^##\s+(.+)$|<details><summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/gm;
+  while ((m = re.exec(md))) { if (m[1]) level = m[1].trim(); else out.push({ level, q: m[2].replace(/^\d+\.\s*/, '').trim(), a: m[3].trim() }); }
+  return out;
+}
+
+function showQuiz() {
+  current = null;
+  setCurrent('quiz', 'quiz');
+  document.title = 'Quiz · AWS Deployment Journey';
+  const st = store.get('quiz', { i: 0, marks: {}, answers: {}, only: false });
+  const order = () => quiz.map((_, k) => k).filter(k => !st.only || st.marks[k] !== 'got');
+  const save = () => store.set('quiz', st);
+  function draw(reveal) {
+    let list = order();
+    if (!list.length) { st.only = false; list = order(); }
+    if (!list.includes(st.i)) st.i = list[0];
+    const it = quiz[st.i], pos = list.indexOf(st.i);
+    const got = Object.values(st.marks).filter(v => v === 'got').length, rev = Object.values(st.marks).filter(v => v === 'review').length;
+    main.innerHTML = '<section class="quiz"><h1>Quiz me</h1><p>One question at a time, all from my own deployment. Answer first, then reveal the model answer and mark yourself.</p>' +
+      '<div class="dots" role="group" aria-label="Jump to question" style="grid-template-columns:repeat(' + quiz.length + ',minmax(0,1fr))">' + quiz.map((_, k) => '<button type="button" data-k="' + k + '" class="' + (st.marks[k] === 'got' ? 'got' : st.marks[k] === 'review' ? 'rev' : '') + (k === st.i ? ' on' : '') + '" aria-label="Question ' + (k + 1) + '"></button>').join('') + '</div>' +
+      '<div class="tally">' + got + ' got · ' + rev + ' to review · ' + (quiz.length - got - rev) + ' not tried</div>' +
+      '<article class="qcard"><span class="lvl">' + esc(it.level) + ' · question ' + (st.i + 1) + ' of ' + quiz.length + '</span><h2>' + esc(it.q) + '</h2>' +
+      '<label for="qa">My answer</label><textarea id="qa" placeholder="Type or think it through, then reveal">' + esc(st.answers[st.i] || '') + '</textarea>' +
+      '<div class="btns">' + (reveal ? '' : '<button type="button" class="btn pri" id="reveal">Show answer</button>') + '</div>' +
+      (reveal ? '<div class="ans doc">' + marked.parse(it.a) + '<div class="btns"><button type="button" class="btn got" id="mg" aria-pressed="' + (st.marks[st.i] === 'got') + '">I got it</button><button type="button" class="btn rev" id="mr" aria-pressed="' + (st.marks[st.i] === 'review') + '">Review again</button></div></div>' : '') +
+      '</article><div class="qnav"><div class="btns" style="margin:0"><button type="button" class="btn" id="qp"' + (pos <= 0 ? ' disabled' : '') + '>Previous</button><button type="button" class="btn pri" id="qn"' + (pos >= list.length - 1 ? ' disabled' : '') + '>Next question</button></div>' +
+      '<label class="chk"><input type="checkbox" id="only"' + (st.only ? ' checked' : '') + '> Skip the ones I got</label><button type="button" class="btn" id="qreset">Start over</button></div></section>';
+    const ta = $('#qa');
+    ta.addEventListener('input', () => { st.answers[st.i] = ta.value; save(); });
+    const go = d => { const l = order(), p = l.indexOf(st.i) + d; if (p >= 0 && p < l.length) { st.i = l[p]; save(); draw(false); } };
+    $('#qp').onclick = () => go(-1); $('#qn').onclick = () => go(1);
+    if ($('#reveal')) $('#reveal').onclick = () => draw(true);
+    if (reveal) {
+      $('#mg').onclick = () => { const l = order(), nxt = l[l.indexOf(st.i) + 1]; st.marks[st.i] = 'got'; if (nxt !== undefined) st.i = nxt; save(); draw(nxt === undefined); };
+      $('#mr').onclick = () => { st.marks[st.i] = 'review'; save(); draw(true); };
+      enhance({ path: '10-Future-Deployments/interview-questions.md', id: 'quiz' }, main.querySelector('.ans'));
+    }
+    $('#only').onchange = e => { st.only = e.target.checked; save(); draw(false); };
+    $('#qreset').onclick = () => { st.i = 0; st.marks = {}; st.answers = {}; st.only = false; save(); draw(false); };
+    main.querySelectorAll('.dots button').forEach(b => b.onclick = () => { st.i = +b.dataset.k; save(); draw(false); });
+    showQuiz.go = go;
+  }
+  draw(false);
+}
+
+function route() {
+  const h = location.hash.slice(1) || 'home';
+  if (h === 'quiz') showQuiz(); else showPage(byId[h] || byId.home);
+}
+
+function search() {
+  const s = q.value.trim().toLowerCase();
+  if (s.length < 2) { hits.innerHTML = ''; return; }
+  const res = [];
+  for (const p of pages) {
+    const low = p.md.toLowerCase(); let n = 0, at = low.indexOf(s), first = at;
+    while (at !== -1) { n++; at = low.indexOf(s, at + s.length); }
+    if (n) res.push({ p, n, first });
+  }
+  res.sort((a, b) => b.n - a.n);
+  hits.innerHTML = res.length ? res.slice(0, 8).map(r => {
+    const a = Math.max(0, r.first - 40), snip = r.p.md.slice(a, r.first + s.length + 60).replace(/[#*`|>\[\]]/g, ' ').replace(/\s+/g, ' ');
+    return '<li><a href="#' + r.p.id + '">' + esc(r.p.short) + ' (' + r.n + ')<small>…' + esc(snip) + '…</small></a></li>';
+  }).join('') : '<li class="none">No matches for “' + esc(q.value.trim()) + '”</li>';
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('.code button');
+  if (b) {
+    const t = b.closest('.code').querySelector('pre').textContent;
+    navigator.clipboard.writeText(t).then(() => { b.textContent = 'Copied'; }, () => { b.textContent = 'Select the text to copy'; });
+    setTimeout(() => { b.textContent = 'Copy'; }, 1800);
+    return;
+  }
+  const a = e.target.closest('a[href^="#"]');
+  if (!a) return;
+  const target = a.getAttribute('href').slice(1), anchor = a.dataset.anchor;
+  if (anchor && current && target === current.id) { e.preventDefault(); scrollToAnchor(anchor); return; }
+  if (anchor) pendingAnchor = anchor;
+  if (target === location.hash.slice(1) && target !== 'quiz') { e.preventDefault(); route(); }
+});
+document.addEventListener('keydown', e => {
+  if (location.hash !== '#quiz' || /TEXTAREA|INPUT/.test(document.activeElement.tagName) || !showQuiz.go) return;
+  if (e.key === 'ArrowRight') showQuiz.go(1); else if (e.key === 'ArrowLeft') showQuiz.go(-1);
+});
+let timer;
+q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 150); });
+addEventListener('hashchange', route);
+const redraw = () => { if (current && main.querySelector('.mer')) showPage(current); };
+const themeWatch = new MutationObserver(redraw);
+themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw);
+
+(async () => {
+  const load = $('#load');
+  try {
+    if (!window.marked) throw new Error('The Markdown library did not load.');
+    const r = await fetch('journal.json');
+    if (!r.ok) throw new Error('journal.json: HTTP ' + r.status);
+    const reader = r.body.getReader(), chunks = []; let got = 0;
+    for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); got += value.length; load.textContent = 'Loading the journal… ' + Math.round(got / 1024) + ' KB'; }
+    const text = new TextDecoder().decode(await new Blob(chunks).arrayBuffer());
+    pages = JSON.parse(text).map(p => {
+      const h = (p.md.match(/^#\s+(.+)$/m) || [, p.path])[1].trim();
+      return { ...p, id: idFor(p.path), title: h, short: h.replace(/^\d+:\s*/, '') };
+    });
+    pages.forEach(p => { byId[p.id] = p; byPath[p.path] = p; });
+    const qp = byPath['10-Future-Deployments/interview-questions.md'];
+    quiz = qp ? parseQuiz(qp.md) : [];
+    buildNav();
+    q.placeholder = 'Search all ' + pages.length + ' pages';
+    route();
+  } catch (err) {
+    load.textContent = 'The journal could not load (' + err.message + '). Reload the page to try again.';
+  }
+})();
+}
+</script>
+</body>
+</html>
